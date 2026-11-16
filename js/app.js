@@ -1,7 +1,7 @@
 // Версия приложения — единый источник. Бампится вместе с CACHE_NAME в
 // service-worker.js при каждом деплое (последнее число). Формат v0.0.N —
 // показывается в футере сайдбара, чтобы визуально валидировать, что деплой доехал.
-const APP_VERSION = 'v0.0.737';
+const APP_VERSION = 'v0.0.738';
 
 // Путь от корня приложения (/app/), одинаково работающий с главной и с
 // подстраниц /app/pages/*. Относительный путь, собранный без этой поправки,
@@ -1068,7 +1068,7 @@ function renderContinueCard() {
     const meta = t('hub.continue.ep') + ' ' + lw.epNum + (lw.time > 0 ? ' · ' + mm + ':' + ss : '');
 
     fillSlot(el,
-        '<div class="continue-card__poster">' + (lw.poster ? '<img src="" alt="" loading="lazy">' : '') + '</div>' +
+        '<div class="continue-card__poster"><img alt="" loading="lazy"></div>' +
         '<div class="continue-card__info">' +
         '<span class="continue-card__label" data-i18n="hub.continue"></span>' +
         '<span class="continue-card__title"></span>' +
@@ -1076,7 +1076,24 @@ function renderContinueCard() {
         '</div>' +
         '<span class="continue-card__play"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>' +
         '<button class="continue-card__close" type="button" aria-label="Close">×</button>', 0);
-    if (lw.poster) el.querySelector('.continue-card__poster img').src = lw.poster;
+    // Обложки может не быть (на сезон перешли из плеера, а не из каталога) или её
+    // адрес умер (у Shikimori сменилось хранилище) — тогда спрашиваем каталог и
+    // запоминаем свежую.
+    const img = el.querySelector('.continue-card__poster img');
+    const refetchPoster = () => {
+        img.onerror = null;
+        if (typeof client === 'undefined') return;
+        client.get('catalog/by-ids', { params: { ids: lw.id }, silentErrors: true }).then(({ data: r }) => {
+            const a = r && r.data && r.data[0];
+            if (!a || !a.posterPreview || a.posterPreview === lw.poster) return;
+            img.src = a.posterPreview;
+            try {
+                localStorage.setItem('animei:poster:' + lw.id, a.posterPreview);
+                localStorage.setItem('animei:lastWatch', JSON.stringify({ ...lw, poster: a.posterPreview }));
+            } catch { /* localStorage может быть недоступен */ }
+        }).catch(() => {});
+    };
+    if (lw.poster) { img.onerror = refetchPoster; img.src = lw.poster; } else refetchPoster();
     el.querySelector('.continue-card__label').textContent = t('hub.continue');
     el.querySelector('.continue-card__title').textContent = lw.title;
     el.querySelector('.continue-card__meta').textContent = meta;
