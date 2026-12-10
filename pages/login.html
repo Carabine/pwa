@@ -45,7 +45,7 @@
             var lang = null;
             try { lang = localStorage.getItem('animei:lang'); } catch (e) { /* приватный режим */ }
             if (!langs[lang]) {
-                lang = 'ru';
+                lang = 'en';
                 var prefs = [navigator.language].concat(navigator.languages || []);
                 for (var i = 0; i < prefs.length; i++) {
                     var c = String(prefs[i] || '').toLowerCase().split('-')[0];

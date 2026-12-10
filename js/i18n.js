@@ -968,7 +968,7 @@ function tStreak(n) {
 }
 
 // Язык браузера/системы, если пользователь ещё не выбирал вручную.
-// Поддерживаем ru / uk / en; всё остальное — русский по умолчанию.
+// Поддерживаем ru / uk / en; всё остальное — английский по умолчанию.
 function detectLang() {
     // Сначала язык самого браузера (navigator.language), затем остальной список.
     const prefs = [navigator.language, ...(navigator.languages || [])].filter(Boolean);
@@ -976,7 +976,7 @@ function detectLang() {
         const code = String(raw).toLowerCase().split('-')[0];
         if (I18N[code]) return code;
     }
-    return 'ru';
+    return 'en';
 }
 
 // t() зовётся на каждый переводимый узел и в циклах рендера — язык считаем один

@@ -8,7 +8,7 @@ function detect() {
     try { var s = localStorage.getItem('animei:lang'); if (LANGS.indexOf(s) >= 0) return s; } catch (e) { /* нет localStorage */ }
     var prefs = [navigator.language].concat(navigator.languages || []);
     for (var i = 0; i < prefs.length; i++) { var c = String(prefs[i] || '').toLowerCase().split('-')[0]; if (LANGS.indexOf(c) >= 0) return c; }
-    return 'ru';
+    return 'en';
 }
 var L = detect();
 
