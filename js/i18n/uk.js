@@ -258,7 +258,7 @@ window.I18N_UK = {
         'player.streamError': 'Не вдалося завантажити цю серію',
         'player.videoError': 'Помилка відео: ',
         'player.reconnecting': 'Обрив зв\'язку — перепідключаємось…',
-        'player.noHls': 'Браузер не підтримує HLS',
+        'player.unsupported': 'Цей браузер не вміє відтворювати відео. Відкрий Animei на телефоні або комп’ютері — animei.space',
         'player.movie': 'Фільм',
         'player.jpAudio': 'япон. озвучка',
         'player.episode': 'серія',

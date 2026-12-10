@@ -258,7 +258,7 @@ window.I18N_EN = {
         'player.streamError': 'Failed to get video for this episode',
         'player.videoError': 'Video error: ',
         'player.reconnecting': 'Connection lost — reconnecting…',
-        'player.noHls': 'Your browser does not support HLS',
+        'player.unsupported': 'This browser can’t play the video. Open Animei on your phone or computer — animei.space',
         'player.movie': 'Movie',
         'player.jpAudio': 'JP audio',
         'player.episode': 'ep.',

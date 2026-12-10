@@ -262,7 +262,7 @@ const I18N = {
         'player.streamError': 'Не получилось загрузить эту серию',
         'player.videoError': 'Ошибка видео: ',
         'player.reconnecting': 'Обрыв связи — переподключаемся…',
-        'player.noHls': 'Браузер не поддерживает HLS',
+        'player.unsupported': 'Этот браузер не умеет воспроизводить видео. Открой Animei на телефоне или компьютере — animei.space',
         'player.movie': 'Фильм',
         'player.jpAudio': 'япон. озвучка',
         'player.episode': 'серия',

@@ -554,6 +554,10 @@ function bestBurnedRuTrack() {
 // (японский или английский дубляж). У всех троих мягкие сабы слоем поверх кадра.
 const STANDIN_ORDER = ['megaplay', 'uniquestream'];
 const FALLBACK_FROM = new Set(['kickassanime', 'megaplay']);
+// Браузер PS4 (и консолей вообще) заявляет HLS, но любой наш поток падает с кодом 4
+// (MEDIA_ERR_SRC_NOT_SUPPORTED) — и KAA, и Kodik, дек. 2026. Смена источника не
+// поможет: у всех тот же H.264/AAC. Говорим прямо, что смотреть надо с другого устройства.
+const NO_VIDEO_DEVICE = /PlayStation|Nintendo/i.test(navigator.userAgent);
 const isDown = (p) => state.downProviders.has(p);
 // Упавший источник помним и после перезагрузки страницы — на DOWN_TTL, в пределах
 // вкладки, отдельно по тайтлу. 04.11.2026 у MegaPlay 8 минут не отдавался CDN:
@@ -1492,7 +1496,8 @@ function attachDirectVideo(url) {
     video.addEventListener('error', () => {
         videoLoading.style.display = 'flex';
         videoLoading.classList.add('is-error');
-        videoLoading.textContent = t('player.videoError') + (video.error?.code || '');
+        const code = video.error?.code || '';
+        videoLoading.textContent = code === 4 && NO_VIDEO_DEVICE ? t('player.unsupported') : t('player.videoError') + code;
     }, { once: true });
 }
 
@@ -1580,12 +1585,16 @@ function attachVideo(hlsUrl) {
         // (сеть зрителя тут ни при чём). Несколько подряд — CDN KAA лёг, не ждём
         // минутами ретраев hls.js, а сразу уходим на замену.
         let upstream502 = 0;
+        // Браузер отказался создать буфер под H.264/AAC — дальше ошибки бывают уже
+        // другими (bufferAppendError), поэтому запоминаем сам факт.
+        let codecUnsupported = false;
         hls.on(Hls.Events.FRAG_BUFFERED, () => {
             netRetries = 0;
             upstream502 = 0;
             if (!videoLoading.classList.contains('is-error')) videoLoading.style.display = 'none';
         });
         hls.on(Hls.Events.ERROR, (_, data) => {
+            if (data.details === Hls.ErrorDetails.BUFFER_ADD_CODEC_ERROR) codecUnsupported = true;
             if (state.hls === hls && FALLBACK_FROM.has(state.provider) && data.type === Hls.ErrorTypes.NETWORK_ERROR && data.frag
                 && (data.fatal || (data.response?.code === 502 && ++upstream502 >= 3))
                 && fallbackSource((data.fatal ? 'FATAL ' : '3×502 ') + data.details + (data.frag ? ' ' + data.frag.type + '#' + data.frag.sn : ''))) {
@@ -1622,7 +1631,9 @@ function attachVideo(hlsUrl) {
             // Видео не поднялось даже после ретраев — сигнал о больном источнике.
             if (window.animeiTrack) animeiTrack('video_error', String(data.type || 'unknown'));
             videoLoading.style.display = 'flex';
-            videoLoading.classList.add('is-error'); videoLoading.textContent = t('player.videoError') + data.type;
+            // Браузер не умеет H.264/AAC вовсе — дело не в источнике.
+            videoLoading.classList.add('is-error');
+            videoLoading.textContent = codecUnsupported ? t('player.unsupported') : t('player.videoError') + data.type;
         });
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         video.src = hlsUrl;
@@ -1630,8 +1641,15 @@ function attachVideo(hlsUrl) {
             videoLoading.style.display = 'none';
             resumeAfterAttach();
         }, { once: true });
+        if (NO_VIDEO_DEVICE) {
+            video.addEventListener('error', () => {
+                videoLoading.style.display = 'flex';
+                videoLoading.classList.add('is-error');
+                videoLoading.textContent = t('player.unsupported');
+            }, { once: true });
+        }
     } else {
-        videoLoading.classList.add('is-error'); videoLoading.textContent = t('player.noHls');
+        videoLoading.classList.add('is-error'); videoLoading.textContent = t('player.unsupported');
     }
     // Стандартные кнопки браузера не включаем — управление своё (player-ui.js)
 }
