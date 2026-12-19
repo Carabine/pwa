@@ -2650,7 +2650,10 @@ function renderTranscript() {
         buildWordCells(cue).forEach(s => jp.appendChild(s));
         div.appendChild(jp);
 
-        const tr = cueTr(cue);
+        // tCont: строка переводчика накрыла и прошлую реплику и уже напечатана под
+        // ней (бэкенд, humanSubs.spreadShared). Под видео и в карточке — полностью.
+        const full = cueTr(cue);
+        const tr = cue.tCont && full === cue.translation ? '' : full;
         if (tr) {
             const ru = document.createElement('div');
             ru.className = 'cue__ru';
