@@ -220,6 +220,7 @@ function logout() {
     storageRemove(accessTokenKey);
     storageRemove('animei:email');
     storageRemove('animei:isAdmin'); // чтобы у следующего юзера не мигала ссылка «Админка»
+    storageRemove('animei:lastWatch'); // «Продолжить» синкается с аккаунтом — чужое не должно уехать следующему
     storageRemove('animei:statsKey'); // ключ админки — следующий за этим браузером не должен войти без пароля
     clearAccountScopedState();
 }

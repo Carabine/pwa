@@ -345,7 +345,7 @@ async function init() {
         // Какие человеческие субтитры есть у тайтла (anime365). Спрашиваем ДО
         // отрисовки селекта, но не блокируем плеер надолго: не ответили за пару
         // секунд — покажем варианты без них, селект перерисуется позже.
-        await withHumanLangs(1);
+        await Promise.all([withHumanLangs(1), applyRemotePos()]);
 
         renderTranslations();
         // По умолчанию — субтитры на языке интерфейса, если они есть у тайтла;
@@ -1165,29 +1165,63 @@ function otherTrackWatchPos(epNum) {
     return best;
 }
 
-function writeWatchPos(epIndex, epNum, time, dur) {
+function writeWatchPos(epIndex, epNum, time, dur, sync) {
     try {
         const updatedAt = Date.now();
         localStorage.setItem(watchPosKey(), JSON.stringify({
             seasonIndex: state.seasonIndex, epIndex, epNum, time, dur, updatedAt,
         }));
-        localStorage.setItem('animei:lastWatch', JSON.stringify({
+        const lw = {
             id: shikimoriId,
             title: titleRu || titleRomaji || '',
             name: titleRomaji || '',
             poster: localStorage.getItem('animei:poster:' + shikimoriId) || '',
-            epNum, time, dur, updatedAt,
-        }));
+            seasonIndex: state.seasonIndex, epNum, time, dur, updatedAt,
+        };
+        localStorage.setItem('animei:lastWatch', JSON.stringify(lw));
+        WatchSync.push(lw, sync);
     } catch { /* localStorage может быть недоступен */ }
 }
 
-function saveWatchPos() {
+// Позиция с другого устройства, если она свежее местной: плеер откроется на той
+// же серии и секунде. Ждём недолго — без ответа играем по местным ключам.
+// Переезд — тем же путём, что и подмена источника (populateEpisodes ищет серию
+// по номеру: на другом устройстве дорожка могла быть иной).
+async function applyRemotePos() {
+    let localAt = 0;
+    const prefix = 'animei:watchPos:' + shikimoriId;
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k !== prefix && !k.startsWith(prefix + ':')) continue;
+            localAt = Math.max(localAt, lsJson(k)?.updatedAt || 0);
+        }
+    } catch { /* localStorage может быть недоступен */ }
+    const r = await WatchSync.newerFor(shikimoriId, localAt);
+    if (!r) return;
+    try { localStorage.setItem(seasonStorageKey(), String(r.seasonIndex)); } catch { /* недоступен */ }
+    state.fallbackEpNumber = r.epNum;
+    // Самое начало и финальные титры — не позиция (как в selectEpisode).
+    state.fallbackSeekTime = r.time > 30 && (!r.dur || r.time < r.dur - 60) ? r.time : 0;
+}
+
+let savedPosSig = '';
+function saveWatchPos(sync) {
     const epIndex = Number(episodeSelect.value);
     const ep = state.episodes[epIndex];
     const time = Math.floor(video.currentTime || 0);
     if (!ep || time <= 0) return;
+    // Позиция не менялась (вкладка стояла на паузе) — не освежаем её: иначе
+    // закрытие забытой вкладки перебило бы то, что досмотрели на другом устройстве.
+    const sig = epIndex + '|' + time;
+    if (sig === savedPosSig) {
+        const lw = lsJson('animei:lastWatch');
+        if (sync && lw && String(lw.id) === String(shikimoriId)) WatchSync.push(lw, sync);
+        return;
+    }
+    savedPosSig = sig;
     const dur = Number.isFinite(video.duration) ? Math.floor(video.duration) : 0;
-    writeWatchPos(epIndex, ep.number ?? epIndex + 1, time, dur);
+    writeWatchPos(epIndex, ep.number ?? epIndex + 1, time, dur, sync);
 }
 
 // Таймкод пишем раз в ~5 секунд во время воспроизведения + в моменты, когда
@@ -1199,10 +1233,10 @@ video.addEventListener('timeupdate', () => {
     lastWatchPosSave = now;
     saveWatchPos();
 });
-video.addEventListener('pause', saveWatchPos);
-window.addEventListener('pagehide', saveWatchPos);
+video.addEventListener('pause', () => saveWatchPos({ force: true }));
+window.addEventListener('pagehide', () => saveWatchPos({ force: true, leaving: true }));
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') saveWatchPos();
+    if (document.visibilityState === 'hidden') saveWatchPos({ force: true, leaving: true });
 });
 
 // Серия досмотрена: «Продолжить» должно вести на следующую серию с начала.
@@ -1215,14 +1249,17 @@ video.addEventListener('ended', () => {
     try {
         if (next) {
             localStorage.setItem(epStorageKey(), String(epIndex + 1));
-            writeWatchPos(epIndex + 1, next.number ?? epIndex + 2, 0, 0);
+            writeWatchPos(epIndex + 1, next.number ?? epIndex + 2, 0, 0, { force: true });
         } else {
             localStorage.removeItem(watchPosKey());
             // И старый ключ без дорожки — иначе фолбэк в loadWatchPos поднимет
             // позицию досмотренной серии обратно.
             localStorage.removeItem('animei:watchPos:' + shikimoriId);
             const lw = lsJson('animei:lastWatch');
-            if (lw && String(lw.id) === String(shikimoriId)) localStorage.removeItem('animei:lastWatch');
+            if (lw && String(lw.id) === String(shikimoriId)) {
+                localStorage.removeItem('animei:lastWatch');
+                WatchSync.push({ ...lw, time: 0, hidden: true, updatedAt: Date.now() }, { force: true });
+            }
         }
     } catch { /* localStorage может быть недоступен */ }
     if (window.animeiTrack) window.animeiTrack('episode_end', (titleRu || titleRomaji || 'аниме') + ' · эп ' + (cur?.number ?? epIndex + 1));
@@ -3321,7 +3358,7 @@ function toggleAutoPause() {
 
 autopauseBtn.addEventListener('click', toggleAutoPause);
 
-// RU — показать/скрыть русский перевод в списке субтитров
+// Перевод — показать/скрыть под видео и в списке субтитров
 ruToggle.addEventListener('click', () => {
     state.showRu = !state.showRu;
     ruToggle.classList.toggle('chip-btn--active', state.showRu);
@@ -3348,10 +3385,6 @@ document.querySelectorAll('#reading-toggle .reading-seg__btn').forEach((btn) => 
         }
     });
 });
-
-// Лейбл кнопки перевода = язык перевода сабов (subsLang следует за интерфейсом):
-// у EN-интерфейса перевод английский, поэтому «EN», а не всегда «RU».
-ruToggle.textContent = ({ ru: 'RU', uk: 'UA', en: 'EN' })[subsLang()] || 'RU';
 
 // Стартовое состояние переключателей из глобальных настроек (перевод, авто-пауза).
 ruToggle.classList.toggle('chip-btn--active', state.showRu);

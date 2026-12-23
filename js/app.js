@@ -1,7 +1,7 @@
 // Версия приложения — единый источник. Бампится вместе с CACHE_NAME в
 // service-worker.js при каждом деплое (последнее число). Формат v0.0.N —
 // показывается в футере сайдбара, чтобы визуально валидировать, что деплой доехал.
-const APP_VERSION = 'v0.0.741';
+const APP_VERSION = 'v0.0.742';
 
 // Путь от корня приложения (/app/), одинаково работающий с главной и с
 // подстраниц /app/pages/*. Относительный путь, собранный без этой поправки,
@@ -996,6 +996,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // просмотра» (полная карточка с чекбоксами убрана по просьбе в v0.0.231),
     // план дня и живой счётчик учёбы на карточке «Учёба».
     renderContinueCard();
+    if (window.WatchSync && document.getElementById('continue-card')) {
+        WatchSync.syncLast().then((changed) => { if (changed) renderContinueCard(); });
+    }
     renderSessionCard();
     renderDailyPlan();
     renderWeekActivity();
@@ -1105,13 +1108,16 @@ function renderContinueCard() {
         e.preventDefault();
         e.stopPropagation();
         try { localStorage.removeItem('animei:lastWatch'); } catch { /* недоступен */ }
+        // Закрыли здесь — не возвращаем и с других устройств.
+        if (window.WatchSync) WatchSync.push({ ...lw, hidden: true, updatedAt: Date.now() }, { force: true });
         el.hidden = true;
         if (window.animeiTrack) window.animeiTrack('resume', 'dismiss');
     });
 
-    el.addEventListener('click', () => {
+    // onclick, а не addEventListener: карточка перерисовывается после синка.
+    el.onclick = () => {
         if (window.animeiTrack) window.animeiTrack('resume', 'click');
-    });
+    };
 }
 
 // Слова прошлой сессии просмотра (пишет плеер в animei:lastSession) — тихий
