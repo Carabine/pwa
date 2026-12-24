@@ -145,6 +145,9 @@ const PROVIDERS = {
             // аудиодорожка; бэкенд сшивает манифест с ней (?audio=en).
             ...(state.audioWant ? { audio: state.audioWant } : {}) }),
         qualities: true,
+        // Свои сабы под свой монтаж — как у MegaPlay. Один сдвиг на серию тут
+        // врёт: у No Game No Life 1 после 3:32 вставка, −1 → +7 с (24.12.2026).
+        refSync: true,
         overlaySubs: true,
         burnLang: 'en',
         pictureSub: null,
@@ -2030,6 +2033,17 @@ async function loadSubtitles(episodeNumber = 1) {
                 });
             localStorage.setItem('animei:subsOffsetReset', '8');
         }
+        // Бамп «9» (24.12): KickAssAnime теперь выравнивается кусками по своим
+        // сабам (refSync) — прежние одиночные сдвиги этого источника сбрасываем.
+        if (resetLevel < 9) {
+            Object.keys(localStorage)
+                .filter((k) => k.startsWith('animei:subsOffset:') && k.includes(':kickassanime') && !k.endsWith(':m'))
+                .forEach((k) => {
+                    if (localStorage.getItem(k + ':m') === 'manual') return;
+                    [k, k + ':m', segStorageKey(k), segStorageKey(k) + ':q'].forEach((x) => localStorage.removeItem(x));
+                });
+            localStorage.setItem('animei:subsOffsetReset', '9');
+        }
         state.offset = parseFloat(localStorage.getItem(offsetStorageKey())) || 0;
         state.segs = loadSegs(offsetStorageKey());
         updateOffsetLabel();
@@ -2225,7 +2239,10 @@ async function autoSyncOnce() {
     // (extractWav упирается в таймаут ~110с) → автосинк только зря держит баннер
     // «синхронизация» пару минут и всё равно ничего не находит. Если у источника
     // есть свои субтитры — выравниваем по ним (доли секунды), иначе пропускаем.
-    if (refSyncReady()) { await refSyncOnce(key); return; }
+    if (refSyncReady()) {
+        if (await refSyncOnce(key) || offsetStorageKey() !== key) return;
+        refSyncFailed = key;   // эталон не подошёл — ниже обычный синк по звуку
+    }
     if (PROVIDERS[state.provider]?.autoSyncable === false) { state.autoSyncKey = key; setSyncing(false); return; }
     // Английский режим: текст и видео с одного источника (KAA), синк не нужен.
     if (state.enMode) { state.autoSyncKey = key; setSyncing(false); return; }
@@ -2340,10 +2357,12 @@ async function autoSyncOnce() {
 function refSyncReady() {
     return !!(PROVIDERS[state.provider]?.refSync && state.megaSubUrl);
 }
+let refSyncFailed = '';
+// true — сдвиг применён (или уже выставлен руками), искать дальше не нужно.
 async function refSyncOnce(key) {
     state.autoSyncKey = key;
     const all = state.cues.filter((c) => Number.isFinite(c.start)).slice(0, 1500);
-    if (all.length < 30) { setSyncing(false); return; }
+    if (all.length < 30) { setSyncing(false); return false; }
     setSyncing(true);
     try {
         const { data: res } = await client.post('subtitles/align-ref', {
@@ -2352,19 +2371,22 @@ async function refSyncOnce(key) {
             ends: all.map((c) => (Number.isFinite(c.end) ? c.end : c.start + 2)),
         }, { timeout: 30000, silentErrors: true });
         const segs = res.data && res.data.segments;
-        if (offsetStorageKey() !== key || localStorage.getItem(key) !== null) return;
+        if (offsetStorageKey() !== key || localStorage.getItem(key) !== null) return true;
         if (Array.isArray(segs) && segs.length) {
             applySegments(key, segs);
             if (window.animeiTrack) animeiTrack('subs_refsync', String(segs.length));
+            return true;
         }
     } catch { /* не вышло — сабы остаются как есть, кнопка «Не совпадают?» на месте */ }
     finally { setSyncing(false); }
+    return false;
 }
 
 async function maybeSegments() {
     const key = offsetStorageKey();
     if (state.segKey === key) return;
     if (!state.cues.length || !state.currentVideoUrl) return;
+    if (refSyncReady() && refSyncFailed !== key) return;   // куски дают сабы источника
     state.segKey = key;
     const sk = segStorageKey(key);
     if (localStorage.getItem(sk + ':q')) return;                      // уже узнавали
