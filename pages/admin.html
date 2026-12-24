@@ -760,7 +760,7 @@
         var items = d.items || [];
         var el = document.getElementById('ovIssues');
         var dayAgo = Date.now() - 24 * 3600 * 1000;
-        var fresh = items.filter(function (i) { return !i.automated && new Date(i.at).getTime() > dayAgo; });
+        var fresh = items.filter(function (i) { return !i.automated && !i.owner && new Date(i.at).getTime() > dayAgo; });
         var sum = document.getElementById('ovIssuesSum');
         sum.textContent = '· ' + (fresh.length ? fresh.length + ' за сутки' : 'за сутки нет');
         sum.style.color = fresh.length ? 'var(--warn)' : 'var(--muted)';
@@ -775,9 +775,9 @@
             var snap = 't=' + v.t + '/' + v.dur + ' rs=' + v.rs + ' paused=' + v.paused + ' muted=' + v.muted + ' vol=' + v.vol +
                 ' ' + v.w + 'x' + v.h + ' frames=' + v.frames + ' audioBytes=' + v.aBytes +
                 ' buf=' + JSON.stringify(v.buf || []) + (v.hls ? ' hls=' + JSON.stringify(v.hls) : '') + (v.err ? ' err=' + v.err : '');
-            return '<details class="src" style="display:block"><summary style="cursor:pointer;display:flex;gap:8px;align-items:baseline">' +
+            return '<details class="src" style="display:block"><summary style="cursor:pointer;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline">' +
                 '<span class="src__dot src__dot--' + (i.automated ? 'off' : 'bad') + '"></span>' +
-                '<span class="src__name">' + esc((ISSUE_LABEL[i.kind] || i.kind) + ' — ' + (i.title || '?') + ' · ' + (i.ep || '')) + '</span>' +
+                '<span class="src__name" style="flex-basis:0">' + esc((ISSUE_LABEL[i.kind] || i.kind) + ' — ' + (i.title || '?') + ' · ' + (i.ep || '')) + '</span>' +
                 '<span class="src__note">' + esc((i.source || '') + ' · ' + (i.track || '') + ' · ' + (i.quality || '')) +
                 '<span class="src__hint">' + esc(uaShort(i.ua) + ' · ' + (i.net || '') + ' · ' + (i.fragHost || i.host || '') + ' · ' + (i.ver || '') + tags) + '</span></span>' +
                 '<span class="src__ms">' + dt(i.at) + '</span></summary>' +

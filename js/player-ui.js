@@ -488,12 +488,13 @@
     const subsBtn = document.getElementById('ctrl-subs');
     function setVideoSubs(on) {
         wrap.classList.toggle('subs-off', !on);
-        subsBtn.setAttribute('aria-pressed', String(on));
+        subsBtn?.setAttribute('aria-pressed', String(on));
         localStorage.setItem('animei:videoSubs', on ? 'on' : 'off');
     }
     const toggleVideoSubs = () => setVideoSubs(wrap.classList.contains('subs-off'));
-    subsBtn.innerHTML = ICONS.subs;
-    subsBtn.addEventListener('click', toggleVideoSubs);
+    // Без проверки старая страница из кэша + новый скрипт роняли всю панель (24.12.2026).
+    if (subsBtn) subsBtn.innerHTML = ICONS.subs;
+    subsBtn?.addEventListener('click', toggleVideoSubs);
     setVideoSubs(localStorage.getItem('animei:videoSubs') !== 'off');
 
     // ---------- Автоскрытие панели ----------
