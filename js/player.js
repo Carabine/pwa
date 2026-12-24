@@ -598,6 +598,14 @@ function buildSubOptions() {
     // Источник лёг посреди сессии (state.downProviders) — его место занимает следующий.
     let kaa = state.translations.find((t) => t.provider === 'kickassanime');
     if (kaa && isDown('kickassanime')) kaa = standInFor(kaa);
+    // KAA у тайтла нет вовсе. Английскому интерфейсу вшитые русские субтитры ни к
+    // чему — берём чистую картинку следующего по цепочке, иначе английские ложились
+    // поверх русских (No Game No Life, 23.12.2026).
+    if (!kaa && !state.enMode && getLang() === 'en') {
+        kaa = STANDIN_ORDER.filter((p) => !isDown(p))
+            .map((p) => state.translations.find((t) => t.provider === p && t.audio !== 'en'))
+            .find(Boolean);
+    }
     const langs = (kaa && kaa.subLangs) || [];
     const opts = [];
 
@@ -793,7 +801,9 @@ function fallbackSource(reason) {
     const from = state.provider;
     if (!FALLBACK_FROM.has(from) || isDown(from)) return false;
     const cur = currentSubOption();
-    const standIn = cur && standInFor(cur.track);
+    // Чистых замен нет — лучше вшитые субтитры, чем стоящее видео.
+    const standIn = cur && (standInFor(cur.track)
+        || (!state.enMode && state.translations.find((t) => t.provider !== from && isJpTrack(t) && !isDown(t.provider))));
     if (!standIn) return false;
     const ep = state.episodes[parseInt(episodeSelect.value, 10)];
     state.downProviders.add(from);
@@ -3032,7 +3042,7 @@ async function fetchVttCues(url) {
         if (!r.ok) return [];
         // Водяной знак источника («kaa.lt» первой строкой) — не реплика.
         return parseVttCues(await r.text())
-            .filter((c) => !/^\s*(?:kaa\.(?:lt|to|si)|krussdomi\.com)\s*$/i.test(c.text || ''));
+            .filter((c) => !/^\s*(?:kaa\.(?:lt|to|si|al)|krussdomi\.com)\s*$/i.test(c.text || ''));
     } catch (err) {
         console.log('[burned-sub]', err.message);
         return [];
