@@ -257,6 +257,103 @@ html, body {
     .player-ui__next:not(:disabled):hover { background-color: rgba(255, 255, 255, 0.16); }
 }
 
+/* «Пропустить опенинг» / «Следующая серия»: первые 10 секунд видна всегда
+   (is-fresh), дальше — вместе с панелью, чтобы не закрывать кадр. */
+.player-ui__skip {
+    position: absolute;
+    right: 16px;
+    bottom: calc(var(--controls-h, 60px) + 22px);
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px 10px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 10px;
+    background: rgba(18, 19, 27, 0.88);
+    color: #fff;
+    font: 600 14px var(--font);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+}
+.player-ui__skip[hidden] { display: none; }
+.player-ui__skip.is-fresh,
+.video-wrap.show-ui .player-ui__skip,
+.video-wrap.is-paused .player-ui__skip { opacity: 1; pointer-events: auto; }
+.player-ui__skip svg { width: 16px; height: 16px; }
+@media (hover: hover) and (pointer: fine) {
+    .player-ui__skip:hover { background: rgba(48, 51, 70, 0.95); }
+}
+@media (max-width: 900px) {
+    .player-ui__skip { right: 10px; bottom: calc(var(--controls-h, 48px) + 14px); padding: 8px 12px; font-size: 13px; }
+}
+/* Опенинг и концовка на полосе времени */
+.player-ui__seek-skip {
+    position: absolute;
+    height: 4px;
+    border-radius: 2px;
+    background: #ffc454;
+    pointer-events: none;
+}
+
+/* Сетка серий вместо системного списка: прозрачная кнопка лежит поверх селекта. */
+.ep-pick { position: relative; display: inline-flex; min-width: 0; }
+.ep-pick select { pointer-events: none; }
+.ep-pick__btn {
+    position: absolute;
+    inset: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+.ep-grid {
+    position: fixed;
+    z-index: 1200;
+    width: min(380px, calc(100vw - 24px));
+    max-height: min(420px, calc(100dvh - 24px));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card);
+    color: var(--text);
+    box-shadow: 0 14px 50px rgba(0, 0, 0, 0.5);
+}
+.ep-grid__head { display: flex; align-items: center; gap: 10px; font: 600 14px var(--font); }
+.ep-grid__count { margin-left: auto; color: var(--text-muted); font-weight: 500; }
+.ep-grid__no {
+    width: 92px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: 16px var(--font);
+}
+.ep-grid__list { overflow-y: auto; overscroll-behavior: contain; }
+.ep-grid__label { margin: 10px 0 6px; color: var(--text-muted); font: 500 13px var(--font); }
+.ep-grid__label:first-child { margin-top: 0; }
+.ep-grid__cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+.ep-grid__cell {
+    height: 40px;
+    padding: 0 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    font: 600 14px var(--font);
+    cursor: pointer;
+}
+.ep-grid__cell.is-on { background: var(--primary); border-color: transparent; color: #fff; }
+@media (hover: hover) and (pointer: fine) {
+    .ep-grid__cell:not(.is-on):hover { border-color: var(--primary); }
+}
+
 /* Когда панель спрятана — прячем и курсор */
 .video-wrap:not(.show-ui):not(.is-paused) {
     cursor: none;

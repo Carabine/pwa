@@ -186,6 +186,7 @@ const state = {
     subLang: null,         // выбранный язык субтитров; null = «оригинал», без наложения
     provider: 'kodik',     // источник текущей дорожки: 'kodik' | 'megaplay'
     megaMal: null,         // MAL id для MegaPlay-дорожки (оригинальное аудио)
+    megaOutro: null,       // { start, end } концовки — кнопке «Следующая серия»
     megaIntro: null,       // { start, end } интро потока MegaPlay — помогает автосинку
     megaSubUrl: null,
     downProviders: new Set(), // источники, упавшие в этой сессии — их дорожки заменены следующими (fallbackSource)
@@ -1434,6 +1435,8 @@ async function selectEpisode(index) {
     // останется без синхронизации. С пустым currentVideoUrl тот преждевременный
     // вызов выйдет по guard'у, а синк сделает вызов после setState нового видео.
     state.currentVideoUrl = '';
+    state.megaIntro = null;
+    state.megaOutro = null;
     state.autoSyncKey = null;
     state.segKey = null;
     // Сабы источника принадлежат конкретной дорожке — при смене серии или
@@ -1454,6 +1457,7 @@ async function selectEpisode(index) {
             state.qualities = prov.qualities ? (res.data.qualities || {}) : {};
             state.masterUrl = prov.qualities ? (res.data.auto || null) : null;
             state.megaIntro = prov.intro ? (res.data.intro || null) : null;
+            state.megaOutro = prov.intro ? (res.data.outro || null) : null;
             state.megaSubUrl = prov.refSync ? (res.data.subtitle || null) : null;
             state.pendingSeek = null;
             let url;
