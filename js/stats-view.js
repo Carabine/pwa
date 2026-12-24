@@ -460,16 +460,19 @@
                  : { code: '??', name: 'без гео', flag: '❓' };
     }
 
-    var visitorsData = null;   // последний ответ /stats/visitors
+    var visitorsData = null;   // последний ответ /stats/visitors: index — все, visitors — первая порция
+    var visitorsByKey = {};    // подробности уже загруженных людей
+    var visitorsShown = 0;     // сколько карточек сейчас на странице
+    var VISITORS_PAGE = 25;    // столько же отдаёт сервер за раз
     var countryFilter = '';    // '' = все страны, иначе код ('RU', '??'...)
 
     // Кнопки-фильтр: «Все» + каждая страна, встретившаяся в списке, с числом IP.
     function renderCountryFilter() {
         var el = gid('countryFilter');
-        if (!visitorsData || !visitorsData.visitors.length) { el.innerHTML = ''; return; }
+        if (!visitorsData || !visitorsData.index.length) { el.innerHTML = ''; return; }
 
         var byCode = new Map();
-        visitorsData.visitors.forEach(function (v) {
+        visitorsData.index.forEach(function (v) {
             var c = countryOf(v.ip);
             var cur = byCode.get(c.code) || { name: c.name, flag: c.flag, n: 0 };
             cur.n++;
@@ -486,7 +489,7 @@
                     c.flag + ' ' + esc(c.name) + ' (' + c.n + ')</button>';
             });
         el.innerHTML = '<button data-country=""' + (countryFilter === '' ? ' class="active"' : '') +
-            '>🌍 Все (' + visitorsData.visitors.length + ')</button>' + buttons.join('');
+            '>🌍 Все (' + visitorsData.index.length + ')</button>' + buttons.join('');
 
         el.querySelectorAll('button').forEach(function (b) {
             b.addEventListener('click', function () {
@@ -948,13 +951,21 @@
         return '<span title="' + esc(ips.join(', ') + (n > ips.length ? ' …' : '')) + '">' + n + ' IP</span>';
     }
 
+    function filteredVisitors() {
+        return visitorsData.index.filter(function (v) {
+            return !countryFilter || countryOf(v.ip).code === countryFilter;
+        });
+    }
+
+    function geoText(ip) {
+        var g = geoCache[ip];
+        return g ? g.flag + ' ' + g.country + (g.city ? ', ' + g.city : '') : '';
+    }
+
     function renderVisitorList() {
         if (!visitorsData) return;
         var data = visitorsData;
-
-        var list = data.visitors.filter(function (v) {
-            return !countryFilter || countryOf(v.ip).code === countryFilter;
-        });
+        var list = filteredVisitors();
 
         var subEl = gid('visitors-sub');
         // Карточка = человек: вошедший со всеми своими устройствами или гость
@@ -971,52 +982,110 @@
             return;
         }
 
-        gid('visitors').innerHTML = list.map(function (v) {
-            var sessions = (v.sessions || []);
-            var body = sessions.length
-                // Сессии приходят свежими сверху; номер — по порядку визитов, так что
-                // у верхней он наибольший (раньше верхняя была «#1» — нумерация задом наперёд).
-                ? sessions.map(function (s, si) { return renderSession(s, (v.sessionCount || sessions.length) - si); }).join('')
-                : '<div class="msg">Нет сессий</div>';
+        gid('visitors').innerHTML = '<div id="visitorCards"></div>' +
+            '<div class="periods"><button id="visitorsMore" hidden></button></div>';
+        gid('visitorsMore').addEventListener('click', showMoreVisitors);
+        visitorsShown = 0;
+        showMoreVisitors();
+    }
 
-            // Устройства человека — короткие подписи из уникальных User-Agent'ов
-            var devices = (v.uas || []).map(uaShort);
-            devices = devices.filter(function (d, di) { return d && devices.indexOf(d) === di; });
-            var devLine = devices.length
-                ? '<span class="visitor__dev">' + devices.map(esc).join(' | ') + '</span>'
-                : '';
+    // Следующая порция: подробности берём с сервера (первая приехала сразу) и
+    // ДОПИСЫВАЕМ карточки — раскрытые выше остаются как были.
+    function showMoreVisitors() {
+        var data = visitorsData;
+        var cards = gid('visitorCards');
+        var more = gid('visitorsMore');
+        var list = filteredVisitors();
+        var part = list.slice(visitorsShown, visitorsShown + VISITORS_PAGE);
+        var missing = part.filter(function (v) { return !visitorsByKey[v.key]; }).map(function (v) { return v.key; });
+        more.hidden = false;
+        more.disabled = true;
+        more.textContent = 'Загрузка…';
+        var ready = missing.length
+            ? fetch(apiBase + '/api/v1/stats/visitors?days=' + data.days + (data.withBots ? '&bots=1' : '') +
+                '&keys=' + encodeURIComponent(JSON.stringify(missing)) + keyQ(), { headers: statsAuth() })
+                .then(requireKey)
+                .then(function (d) { d.visitors.forEach(function (v) { visitorsByKey[v.key] = v; }); })
+            : Promise.resolve();
+        ready.then(function () {
+            if (!cards.isConnected) return;   // за это время сменили период или страну
+            cards.insertAdjacentHTML('beforeend', part.map(function (v) {
+                return visitorsByKey[v.key] ? visitorCard(visitorsByKey[v.key]) : '';
+            }).join(''));
+            visitorsShown += part.length;
+            var left = list.length - visitorsShown;
+            more.hidden = left <= 0;
+            more.disabled = false;
+            more.textContent = 'Показать ещё ' + Math.min(left, VISITORS_PAGE) + ' (осталось ' + left + ')';
+            // Страну спрашиваем только для показанных и вписываем на место.
+            prefetchGeo(part.map(function (v) { return v.ip; }), function () {
+                if (!cards.isConnected) return;
+                cards.querySelectorAll('.visitor__geo:empty').forEach(function (el) {
+                    el.textContent = geoText(el.dataset.ip);
+                    el.title = (geoCache[el.dataset.ip] || {}).isp || '';
+                });
+                renderCountryFilter();
+            });
+        }).catch(function () {
+            if (!more.isConnected) return;
+            more.disabled = false;
+            more.textContent = 'Не загрузилось — повторить';
+        });
+    }
 
-            var g = geoCache[v.ip];
-            var geoLine = g
-                ? '<span class="visitor__geo" title="' + esc(g.isp || '') + '">' +
-                  esc(g.flag + ' ' + g.country + (g.city ? ', ' + g.city : '')) + '</span>'
-                : '<span class="visitor__geo"></span>';
+    // Действия человека — тяжёлая часть, строим при первом раскрытии карточки.
+    function visitorBody(v) {
+        var sessions = (v.sessions || []);
+        return visitorWords(v) + (sessions.length
+            // Сессии приходят свежими сверху; номер — по порядку визитов, так что
+            // у верхней он наибольший (раньше верхняя была «#1» — нумерация задом наперёд).
+            ? sessions.map(function (s, si) { return renderSession(s, (v.sessionCount || sessions.length) - si); }).join('')
+            : '<div class="msg">Нет сессий</div>');
+    }
+    gid('visitors').addEventListener('click', function (e) {
+        var head = e.target.closest('.visitor__head');
+        if (!head) return;
+        var body = head.nextElementSibling;
+        if (!body.firstChild) body.innerHTML = visitorBody(visitorsByKey[head.parentNode.dataset.key]);
+        head.parentNode.classList.toggle('open');
+    });
 
-            return '<div class="visitor">' +
-                '<div class="visitor__head" onclick="this.parentNode.classList.toggle(\'open\')">' +
-                '<span class="visitor__ip">' + (v.email ? '👤 ' + esc(v.email) : 'гость') + '</span>' +
-                geoLine +
-                '<span class="visitor__meta">' + (v.sessionCount != null ? v.sessionCount : sessions.length) + ' сессий · ' + v.hits + ' действий · ' +
-                v.visitors + ' устр. · ' + ipsText(v) + (v.seconds ? ' · ⏱ ' + durSec(v.seconds) : '') + ' · ' +
-                fmtTime(v.firstSeen) + ' → ' + fmtTime(v.lastSeen) + '</span>' +
-                devLine +
-                '<span class="visitor__spacer"></span>' +
-                '<span class="visitor__caret">путь</span>' +
-                '<div class="visitor__digest">' + visitorDigest(v) + '</div>' +
-                '</div>' +
-                '<div class="visitor__body">' + visitorWords(v) + body + '</div></div>';
-        }).join('');
+    function visitorCard(v) {
+        var sessions = (v.sessions || []);
+
+        // Устройства человека — короткие подписи из уникальных User-Agent'ов
+        var devices = (v.uas || []).map(uaShort);
+        devices = devices.filter(function (d, di) { return d && devices.indexOf(d) === di; });
+        var devLine = devices.length
+            ? '<span class="visitor__dev">' + devices.map(esc).join(' | ') + '</span>'
+            : '';
+
+        var g = geoCache[v.ip];
+        var geoLine = '<span class="visitor__geo" data-ip="' + esc(v.ip) + '" title="' + esc((g && g.isp) || '') + '">' +
+            esc(geoText(v.ip)) + '</span>';
+
+        return '<div class="visitor" data-key="' + esc(v.key) + '">' +
+            '<div class="visitor__head">' +
+            '<span class="visitor__ip">' + (v.email ? '👤 ' + esc(v.email) : 'гость') + '</span>' +
+            geoLine +
+            '<span class="visitor__meta">' + (v.sessionCount != null ? v.sessionCount : sessions.length) + ' сессий · ' + v.hits + ' действий · ' +
+            v.visitors + ' устр. · ' + ipsText(v) + (v.seconds ? ' · ⏱ ' + durSec(v.seconds) : '') + ' · ' +
+            fmtTime(v.firstSeen) + ' → ' + fmtTime(v.lastSeen) + '</span>' +
+            devLine +
+            '<span class="visitor__spacer"></span>' +
+            '<span class="visitor__caret">путь</span>' +
+            '<div class="visitor__digest">' + visitorDigest(v) + '</div>' +
+            '</div>' +
+            '<div class="visitor__body"></div></div>';
     }
 
     function renderVisitors(data) {
+        if (data.days !== currentDays || !!data.withBots !== !!showBots) return;   // ответ на прошлый выбор
         visitorsData = data;
+        visitorsByKey = {};
+        data.visitors.forEach(function (v) { visitorsByKey[v.key] = v; });
         renderCountryFilter();
         renderVisitorList();
-        // Дотягиваем гео для новых IP и перерисовываем — появятся флаги и фильтр.
-        prefetchGeo(data.visitors.map(function (v) { return v.ip; }), function () {
-            renderCountryFilter();
-            renderVisitorList();
-        });
     }
 
     function load(days) {
@@ -1025,6 +1094,9 @@
             b.classList.toggle('active', Number(b.dataset.days) === days);
         });
         gid('sub').textContent = 'Загрузка…';
+
+        visitorsData = null;
+        gid('visitors').innerHTML = '<div class="msg">Загрузка…</div>';
 
         var botsQ = showBots ? '&bots=1' : '';
 
