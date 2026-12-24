@@ -1,6 +1,6 @@
 // Отладочная выгрузка текущей дорожки — ТОЛЬКО для владельца. Живёт в настройках
-// видео (группа «Для админа», чипы 30 с / 2 мин / серия), а не кнопкой в панели
-// плеера: там она теснила нужные на каждый день кнопки.
+// видео (группа «Для админа», кнопка открывает окно с чипами 30 с / 2 мин /
+// серия), а не кнопкой в панели плеера: там она теснила нужные на каждый день кнопки.
 //
 // Зачем: разбор проблем с источниками требует самого файла. Какой РЕАЛЬНО язык
 // звука (метка «SUB» у источника врёт — на этом сгорел solarmovies/embedmaster),
@@ -17,8 +17,8 @@
     'use strict';
 
     const group = document.getElementById('dump-group');
-    const buttons = document.getElementById('dump-buttons');
-    if (!group || !buttons) return;
+    const openBtn = document.getElementById('dump-open');
+    if (!group || !openBtn) return;
 
     // Сколько выгружать от текущей позиции. dur: null = до конца серии.
     const RANGES = [
@@ -120,10 +120,26 @@
         }
     }
 
-    // ---------- Чипы диапазонов ----------
-    // Шторку настроек не закрываем: закрытие идёт через history.go(-1), и
+    // ---------- Окно с чипами диапазонов ----------
+    // После нажатия окно не закрываем: закрытие идёт через history.go(-1), и
     // начатая в этот момент загрузка отменялась («качает не с первого раза»).
-    RANGES.forEach((r) => {
+    openBtn.addEventListener('click', () => {
+        const overlay = document.createElement('div');
+        overlay.className = 'deck-sheet__overlay';
+        const box = document.createElement('div');
+        box.className = 'deck-editor';
+        const title = document.createElement('div');
+        title.className = 'deck-editor__title';
+        title.textContent = tr('dump.title', 'Скачать серию с субтитрами');
+        const buttons = document.createElement('div');
+        buttons.className = 'dump-modal__ranges';
+        RANGES.forEach((r) => buttons.appendChild(rangeChip(r)));
+        box.append(title, buttons);
+        overlay.appendChild(box);
+        modalLayer(overlay).open();
+    });
+
+    function rangeChip(r) {
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'chip-btn';
@@ -131,8 +147,8 @@
             ? 'Серия целиком'
             : (r.dur < 60 ? r.dur + ' с отсюда' : (r.dur / 60) + ' мин отсюда'));
         chip.addEventListener('click', () => startDump(r.dur));
-        buttons.appendChild(chip);
-    });
+        return chip;
+    }
 
     // ---------- Показ группы ----------
     // Кэш animei:isAdmin ведёт app.js (он же рисует ссылку на админку). Читаем

@@ -308,6 +308,7 @@ const I18N = {
         'ui.theater.title': 'Кино-режим: видео + субтитры сбоку',
         'dump.title': 'Скачать серию с субтитрами',
         'dump.group': 'Для админа',
+        'dump.open': 'Скачать серию',
         'dump.range.s30': '30 с отсюда',
         'dump.range.m2': '2 мин отсюда',
         'dump.range.full': 'Серия целиком',

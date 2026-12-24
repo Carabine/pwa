@@ -1208,9 +1208,11 @@ body.is-en #reading-toggle {
 }
 
 /* «Скачать серию» (только владельцу): чипы диапазонов в настройках, а не
-   кнопка в панели плеера. На телефоне заголовок «Для админа» над ними — отступ
-   как у остальных разделов (first-of-type внутри обёртки дал бы 6px). */
-.control-group--dump .offset-buttons { flex-wrap: wrap; }
+   кнопка в панели плеера; сами чипы — в окне по кнопке, чтобы блок не ужимал
+   видео. На телефоне заголовок «Для админа» над кнопкой — отступ как у
+   остальных разделов (first-of-type внутри обёртки дал бы 6px). */
+.dump-modal__ranges { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 900px) { .control-group--dump label { display: none; } }
 .control-group--dump .sheet-group:first-of-type { margin-top: 18px; }
 
 /* Горячие клавиши: значок «i» + раскрывающаяся строка подсказок. */
