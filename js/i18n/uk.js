@@ -287,6 +287,8 @@ window.I18N_UK = {
         'hotkeys.s': 'авто-пауза',
         'hotkeys.d': 'наступна',
         'hotkeys.f': 'на весь екран',
+        'hotkeys.c': 'субтитри на відео',
+        'ui.subs.title': 'Субтитри на відео (C)',
         'hotkeys.click': 'клік по слову',
         'hotkeys.dict': 'словник',
         'ui.play.title': 'Грати/пауза (Space)',

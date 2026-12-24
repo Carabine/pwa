@@ -287,6 +287,8 @@ window.I18N_EN = {
         'hotkeys.s': 'auto-pause',
         'hotkeys.d': 'next line',
         'hotkeys.f': 'fullscreen',
+        'hotkeys.c': 'subtitles on video',
+        'ui.subs.title': 'Subtitles on video (C)',
         'hotkeys.click': 'click a word',
         'hotkeys.dict': 'dictionary',
         'ui.play.title': 'Play/pause (Space)',

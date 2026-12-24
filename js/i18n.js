@@ -291,6 +291,8 @@ const I18N = {
         'hotkeys.s': 'авто-пауза',
         'hotkeys.d': 'следующая',
         'hotkeys.f': 'весь экран',
+        'hotkeys.c': 'субтитры на видео',
+        'ui.subs.title': 'Субтитры на видео (C)',
         'hotkeys.click': 'клик по слову',
         'hotkeys.dict': 'словарь',
         'ui.play.title': 'Играть/пауза (Space)',

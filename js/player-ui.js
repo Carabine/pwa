@@ -31,6 +31,7 @@
         fs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>',
         fsExit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h3a2 2 0 0 0 2-2V3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/></svg>',
         // «Театр»: кадр видео + правая колонка (субтитры) + нижняя полоса (реплика).
+        subs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h5M15 15h2M7 11h2M12 11h5"/><path class="player-ui__subs-slash" d="M4 21 20 3"/></svg>',
         theater: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/><path d="M3 14.5h12"/></svg>',
     };
 
@@ -479,6 +480,22 @@
         unlockOrientation();
     });
 
+    // ---------- Субтитры поверх видео: показать/скрыть ----------
+    // Прячем только строку на картинке — текст под видео и список остаются.
+    // Кнопка видна, лишь когда такая строка есть (has-burned-sub, player.css):
+    // вшитые в само видео субтитры выключить нельзя.
+
+    const subsBtn = document.getElementById('ctrl-subs');
+    function setVideoSubs(on) {
+        wrap.classList.toggle('subs-off', !on);
+        subsBtn.setAttribute('aria-pressed', String(on));
+        localStorage.setItem('animei:videoSubs', on ? 'on' : 'off');
+    }
+    const toggleVideoSubs = () => setVideoSubs(wrap.classList.contains('subs-off'));
+    subsBtn.innerHTML = ICONS.subs;
+    subsBtn.addEventListener('click', toggleVideoSubs);
+    setVideoSubs(localStorage.getItem('animei:videoSubs') !== 'off');
+
     // ---------- Автоскрытие панели ----------
 
     let hideTimer = null;
@@ -512,6 +529,11 @@
             case 'KeyF':
                 e.preventDefault();
                 toggleFullscreen();
+                break;
+            case 'KeyC':
+                if (e.ctrlKey || e.metaKey || !wrap.classList.contains('has-burned-sub')) break;   // Ctrl+C — копирование
+                e.preventDefault();
+                toggleVideoSubs();
                 break;
             case 'KeyM':
                 e.preventDefault();
