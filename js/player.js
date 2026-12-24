@@ -2039,14 +2039,16 @@ async function loadSubtitles(episodeNumber = 1) {
         }
         // Бамп «9» (24.12): KickAssAnime теперь выравнивается кусками по своим
         // сабам (refSync) — прежние одиночные сдвиги этого источника сбрасываем.
-        if (resetLevel < 9) {
+        // «10» (24.12): среди кусков бывали ложные (реплики прилипали к строкам
+        // песни) — пересчитываем у обоих источников с refSync.
+        if (resetLevel < 10) {
             Object.keys(localStorage)
-                .filter((k) => k.startsWith('animei:subsOffset:') && k.includes(':kickassanime') && !k.endsWith(':m'))
+                .filter((k) => k.startsWith('animei:subsOffset:') && /:(kickassanime|megaplay)/.test(k) && !k.endsWith(':m'))
                 .forEach((k) => {
                     if (localStorage.getItem(k + ':m') === 'manual') return;
                     [k, k + ':m', segStorageKey(k), segStorageKey(k) + ':q'].forEach((x) => localStorage.removeItem(x));
                 });
-            localStorage.setItem('animei:subsOffsetReset', '9');
+            localStorage.setItem('animei:subsOffsetReset', '10');
         }
         state.offset = parseFloat(localStorage.getItem(offsetStorageKey())) || 0;
         state.segs = loadSegs(offsetStorageKey());
