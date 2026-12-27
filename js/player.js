@@ -1542,18 +1542,68 @@ function attachDirectVideo(url) {
         state.hls.destroy();
         state.hls = null;
     }
+    attachResumed = false;
     video.src = url;
-    video.addEventListener('loadedmetadata', () => {
-        videoLoading.style.display = 'none';
-        resumeAfterAttach();
-    }, { once: true });
-    video.addEventListener('error', () => {
-        videoLoading.style.display = 'flex';
-        videoLoading.classList.add('is-error');
-        const code = video.error?.code || '';
-        videoLoading.textContent = code === 4 && NO_VIDEO_DEVICE ? t('player.unsupported') : t('player.videoError') + code;
-    }, { once: true });
+    video.addEventListener('loadedmetadata', onNativeMeta, { once: true });
 }
+
+// Метаданные нативного потока (mp4 или HLS без hls.js). Именованная функция:
+// повторное подключение после ошибки не должно навесить второй обработчик.
+function onNativeMeta() {
+    videoLoading.style.display = 'none';
+    resumeAfterAttach();
+}
+
+// ---------- Ошибка самого <video> ----------
+// iOS отбирает декодер у вкладки в фоне: по возвращении у <video> ошибка 3 «Media
+// failed to decode», и поток мёртв. hls.js это событие не слушает, а у iPhone без
+// ManagedMediaSource (iOS < 17.1) играет сам браузер — чинить было некому (12 из 74
+// отчётов сторожа с iPhone/iPad). Подключаем поток заново с той же секунды; не
+// ожил за MEDIA_RETRY_MAX попыток — замена источника, иначе честная ошибка.
+const MEDIA_RETRY_MAX = 2;
+let mediaFails = 0;
+let mediaFailTime = 0;
+let mediaFailUrl = '';
+let attachResumed = false;   // resumeAfterAttach уже отработал для текущего потока
+// Пауза до ошибки (зритель или iOS при сворачивании). Паузу, которую браузер ставит
+// вместе с ошибкой, не считаем: после пересборки надо играть дальше.
+let pausedBeforeError = true;
+video.addEventListener('play', () => { pausedBeforeError = false; });
+video.addEventListener('pause', () => { if (!video.error) pausedBeforeError = true; });
+
+function onVideoError() {
+    const err = video.error;
+    const url = state.currentVideoUrl;
+    if (!err || err.code === 1 || !url) return;
+    // В фоне декодер не вернут — ждём, пока зритель откроет вкладку.
+    if (document.visibilityState !== 'visible') {
+        document.addEventListener('visibilitychange', onVideoError, { once: true });
+        return;
+    }
+    if (url !== mediaFailUrl) { mediaFailUrl = url; mediaFails = 0; }
+    // Поток не успел стартовать — его pendingSeek/resumeTime ещё не израсходованы.
+    if (attachResumed) state.pendingSeek = { time: video.currentTime, playing: !pausedBeforeError };
+    videoLoading.style.display = 'flex';
+    if (!NO_VIDEO_DEVICE && mediaFails < MEDIA_RETRY_MAX) {
+        mediaFails += 1;
+        mediaFailTime = state.pendingSeek?.time || 0;
+        videoLoading.classList.remove('is-error');
+        (PROVIDERS[state.provider]?.direct ? attachDirectVideo : attachVideo)(url);
+        return;
+    }
+    if (state.pendingSeek) state.resumeTime = state.pendingSeek.time;   // позиция для замены
+    if (!NO_VIDEO_DEVICE && fallbackSource('декодер: code ' + err.code + ' ' + (err.message || '').slice(0, 80))) return;
+    videoLoading.classList.add('is-error');
+    videoLoading.textContent = NO_VIDEO_DEVICE ? t('player.unsupported') : t('player.videoError') + err.code;
+}
+video.addEventListener('error', onVideoError);
+// Поток ожил (10 с после места сбоя) или вкладку снова свернули — попытки заново.
+video.addEventListener('timeupdate', () => {
+    if (mediaFails && !video.paused && video.currentTime > mediaFailTime + 10) mediaFails = 0;
+});
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') mediaFails = 0;
+});
 
 function attachVideo(hlsUrl) {
     // Этап 3 поэтапного статуса: дорожки и серии найдены, грузим сам поток.
@@ -1575,6 +1625,8 @@ function attachVideo(hlsUrl) {
         state.hls.destroy();
         state.hls = null;
     }
+    attachResumed = false;
+    video.removeEventListener('loadedmetadata', onNativeMeta);
 
     if (Hls.isSupported()) {
         const hls = new Hls({
@@ -1656,6 +1708,8 @@ function attachVideo(hlsUrl) {
                 return;
             }
             if (!data.fatal) return;
+            // Умер сам <video> — поток пересоберёт onVideoError, recoverMediaError терял позицию.
+            if (video.error && !codecUnsupported) return;
             if (data.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries < 6) {
                 netRetries += 1;
                 videoLoading.style.display = 'flex';
@@ -1691,17 +1745,7 @@ function attachVideo(hlsUrl) {
         });
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         video.src = hlsUrl;
-        video.addEventListener('loadedmetadata', () => {
-            videoLoading.style.display = 'none';
-            resumeAfterAttach();
-        }, { once: true });
-        if (NO_VIDEO_DEVICE) {
-            video.addEventListener('error', () => {
-                videoLoading.style.display = 'flex';
-                videoLoading.classList.add('is-error');
-                videoLoading.textContent = t('player.unsupported');
-            }, { once: true });
-        }
+        video.addEventListener('loadedmetadata', onNativeMeta, { once: true });
     } else {
         videoLoading.classList.add('is-error'); videoLoading.textContent = t('player.unsupported');
     }
@@ -1712,6 +1756,7 @@ function attachVideo(hlsUrl) {
 // прежнее состояние воспроизведения; если для серии есть сохранённая позиция
 // просмотра — продолжить с неё; иначе просто запустить с начала.
 function resumeAfterAttach() {
+    attachResumed = true;
     const seek = state.pendingSeek;
     state.pendingSeek = null;
     if (seek) {
