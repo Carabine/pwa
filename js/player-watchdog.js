@@ -276,7 +276,10 @@
             (c.vBytes === null || c.vBytes === base.vBytes)) {
             report('frozen_picture', 'time ' + r1(base.ct) + '→' + r1(ct) + ' but no new frames (total ' + c.frames + ')');
         }
-        if (c.aBytes !== null && c.aBytes === base.aBytes && !video.muted && video.volume > 0) {
+        // Немота доказана, только если видео за то же окно декодировалось. Иначе это
+        // ещё не загруженная серия, где время прыгнуло на сохранённое место, или
+        // браузер (ТВ, Vivo, UC), не ведущий счётчиков: 38 из 39 отчётов до 31.12.2026.
+        if (c.aBytes !== null && c.aBytes === base.aBytes && c.vBytes > base.vBytes && !video.muted && video.volume > 0) {
             report('no_audio', 'time ' + r1(base.ct) + '→' + r1(ct) + ' but audio decoder got 0 bytes (total ' + c.aBytes + ')');
         }
         base = Object.assign({ ct, at: now }, c);
