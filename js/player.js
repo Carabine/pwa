@@ -245,6 +245,30 @@ if (window.AnimeiSettings) {
     document.documentElement.setAttribute('data-subsize', window.AnimeiSettings.get('subSize') || 'md');
 }
 
+// Японский веб-шрифт — после видео: список реплик тянет до 2 МБ его кусков, и на
+// медленной сети первый кусок видео ждал их ещё 6–7 с. До того текст показывает
+// системный японский шрифт. Грузим, когда у видео 20 с запаса (или через 40 с,
+// если видео так и не пошло).
+(function deferJpFont() {
+    let done = false;
+    const load = () => {
+        if (done) return;
+        done = true;
+        video.removeEventListener('progress', check);
+        const l = document.createElement('link');
+        l.rel = 'stylesheet';
+        l.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap';
+        document.head.appendChild(l);
+    };
+    const check = () => {
+        const b = video.buffered;
+        const end = b.length ? b.end(b.length - 1) : 0;
+        if (end - video.currentTime >= 20 || (video.duration && end >= video.duration - 1)) load();
+    };
+    video.addEventListener('progress', check);
+    setTimeout(load, 40000);
+})();
+
 // ---------- Загрузка тайтла ----------
 
 async function init() {
@@ -271,6 +295,11 @@ async function init() {
             }
         } catch { /* без названия — как раньше */ }
     }
+
+    // Не по очереди, а вместе с дорожками: языки субтитров и hls.js от ответа
+    // каталога не зависят, а ждать их после него — лишние 1–2 с до первого кадра.
+    const humanLangsReady = withHumanLangs(1);
+    loadHlsJs().catch(() => { /* attachVideo попробует ещё раз и покажет ошибку */ });
 
     try {
         const { data: res } = await client.get('catalog/anime/' + shikimoriId);
@@ -349,7 +378,7 @@ async function init() {
         // Какие человеческие субтитры есть у тайтла (anime365). Спрашиваем ДО
         // отрисовки селекта, но не блокируем плеер надолго: не ответили за пару
         // секунд — покажем варианты без них, селект перерисуется позже.
-        await Promise.all([withHumanLangs(1), applyRemotePos()]);
+        await Promise.all([humanLangsReady, applyRemotePos()]);
 
         renderTranslations();
         // По умолчанию — субтитры на языке интерфейса, если они есть у тайтла;
@@ -1670,9 +1699,16 @@ function attachVideo(hlsUrl) {
         // 37 с). Сторож старта (armStartWatch): не готово к показу за SOURCE_START_MS
         // и ни одного куска — на замену (MegaPlay тоже бывает «жив», но молчит).
         armStartWatch(hls);
+        // «Загружаем видео…» держим до первого куска (FRAG_BUFFERED ниже): после
+        // манифеста на медленной сети ещё 5–20 с чёрного экрана, и зрители уходили.
+        // На паузе (автоплей запрещён) прячем сразу — иначе плашка закроет видео.
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
-            videoLoading.style.display = 'none';
             resumeAfterAttach();
+            const hide = () => {
+                if (state.hls === hls && !videoLoading.classList.contains('is-error')) videoLoading.style.display = 'none';
+            };
+            if (video.paused) hide();
+            else video.addEventListener('pause', hide, { once: true });
         });
         // В «Авто» показываем на кнопке фактический уровень — на слабой сети
         // видно, что плеер честно опустился на 360p, а не «сломалось».
@@ -4546,6 +4582,8 @@ document.getElementById('season-select')?.addEventListener('change', () => setSh
     // Поздние шрифты меняют высоту блоков под видео — перемеряем, не дожидаясь
     // случайного resize (в Firefox стартовый замер до шрифтов заметно уже).
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
+    // Японский шрифт приезжает уже во время просмотра (см. deferJpFont).
+    document.fonts?.addEventListener?.('loadingdone', schedule);
 })();
 
 applyReadingPref();
